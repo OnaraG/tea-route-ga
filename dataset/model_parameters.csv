@@ -1,0 +1,25 @@
+parameter,value,unit,real_or_assumed,source_or_reason
+time_block,30,minutes,set by lecturer,Distances are short so waiting time is counted in 30-minute blocks
+quality_loss_per_block,1,% of leaf value per 30-min block,ASSUMED,No published per-hour figure found; test 0.5% to 2% (sensitivity analysis)
+delivery_deadline,20:30,clock time,REAL,Sri Lanka Tea Board Ceylon tea GI specification s4.3 - leaf delivered to factory before 8:30 PM same day
+crate_max_leaf,20,kg per crate,REAL,Sri Lanka Tea Board Ceylon tea GI specification s4.3 - plastic crates max load 20 kg
+crate_empty_weight,2,kg per crate,ASSUMED,Typical plastic crate weight - confirm
+lorry_empty_weight,2500,kg,ASSUMED,Typical small lorry - confirm with a factory or vehicle spec sheet
+lorry_max_gross_weight,6000,kg,ASSUMED,Lorry + crates + leaf must stay below this (weight constraint)
+lorry_start_time,14:00,clock time,ASSUMED,Collection after the morning plucking
+loading_time_per_stop,10,minutes,ASSUMED,Time to load crates at each collection point
+unloading_time_at_factory,20,minutes,ASSUMED,Time to unload at the factory
+average_speed,25,km/h,ASSUMED,Hill roads - only used if road travel times are not downloaded
+diesel_price,407,LKR per litre,REAL,NewsFirst 30 May 2026 - Lanka Auto Diesel increased to Rs 407
+fuel_use_empty,0.12,litres per km,ASSUMED,Small lorry about 8 km per litre when empty
+fuel_extra_per_tonne,0.02,litres per km per 1000 kg load,ASSUMED,Heavier lorry uses more fuel
+fuel_extra_per_100m_climb,0.3,litres per 100 m uphill,ASSUMED,Climbing uses more fuel
+driver_hourly_rate,300,LKR per hour,ASSUMED from real data,WageIndicator Sri Lanka drivers LKR 30859-56867 per month / about 195 hours a month
+normal_hours_per_day,8,hours,REAL,WageIndicator Sri Lanka labour law - 8 hours/day 45 hours/week
+overtime_multiplier,1.5,x hourly rate,REAL,WageIndicator Sri Lanka labour law - overtime paid at 150%
+max_overtime_per_week,12,hours,REAL,WageIndicator Sri Lanka labour law
+made_tea_price,1160.56,LKR per kg made tea,REAL,Daily Mirror - national average auction price Jan-Sep 2025
+green_leaf_per_kg_made_tea,4.5,kg green leaf per kg made tea,ASSUMED,Typical industry ratio - confirm
+quality_score_rule,"elevation >=1600 m: 5 | 1400-1599: 4 | 1200-1399: 3 | below 1200: 2",score 1-5,ASSUMED rule based on real fact,High-grown (higher elevation) tea is generally valued higher - higher leaf = more valuable leaf to protect
+urgency_score_rule,"smallholder point: 4 | estate: 2 | +1 if elevation below 1250 m",score 1-5,ASSUMED,Smallholder points usually have no leaf shed so leaf waits in sacks; lower places are warmer so leaf heats faster
+importance_value,quality_score + urgency_score,value 1-10,ASSUMED,Weight given to each collection point in the freshness-loss objective

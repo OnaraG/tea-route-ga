@@ -1,0 +1,12 @@
+id,name,type,latitude,longitude,elevation_m,elevation_source,normal_leaf_kg_per_day,supplier_type,quality_score_1to5,urgency_score_1to5,importance_value_1to10
+0,Dambatenne Tea Factory,factory (start and end),6.78,81.006,1500,approximate - confirm,0,,,,
+1,Haputale town,collection point,6.7678,80.9586,1431,Wikipedia,250,smallholder,4,4,8
+2,Haputale Estate,collection point,6.7833,80.95,1270,Mapcarta,450,estate,3,2,5
+3,Adisham / Thangamale,collection point,6.772,80.931,1550,approximate - confirm,300,estate,4,2,6
+4,Idalgashinna,collection point,6.7794,80.8969,1615,Wikipedia,350,estate,5,2,7
+5,Haldummulla,collection point,6.7653,80.8892,1200,Wikipedia,250,smallholder,3,5,8
+6,Ohiya,collection point,6.8197,80.8392,1774,Wikipedia,300,estate,5,2,7
+7,Diyatalawa,collection point,6.8114,80.9569,1250,Wikipedia,200,smallholder,3,4,7
+8,Bandarawela,collection point,6.8333,80.9833,1226,Wikipedia,250,smallholder,3,5,8
+9,Ella,collection point,6.8753,81.0383,1041,Wikipedia,300,smallholder,2,5,7
+10,Lipton's Seat division,collection point,6.7876,81.0208,1970,approximate - confirm,350,estate,5,2,7
