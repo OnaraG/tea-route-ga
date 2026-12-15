@@ -1,0 +1,4 @@
+scenario,weather,rain_anom_mm,model_ratio,ratio,ratio_std,total_leaf_kg
+low_leaf,dry,-77.0786,0.9201,0.7697,0.1504,2309.0
+expected,normal,-5.4714,0.9621,0.9621,0.1504,2886.0
+high_leaf,wet,113.2357,1.0319,1.1822,0.1504,3547.0
