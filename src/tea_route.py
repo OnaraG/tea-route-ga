@@ -1,0 +1,229 @@
+"""
+tea_route.py - the "route model" for the tea leaf collection problem.
+
+Everything the GA needs to score one route lives here, so every notebook
+(05_objectives, 06_ga, 07_results) uses exactly the same rules.
+
+A route (= one chromosome) is the visiting order of the 10 collection points,
+e.g. [10, 1, 3, 5, 6, 4, 2, 7, 8, 9]. The lorry always starts and ends at the
+factory (id 0). If the next stop's leaf will not fit, the lorry first goes back
+to the factory to unload, then continues (weight constraint).
+"""
+
+import math
+import numpy as np
+import pandas as pd
+
+
+# ---------------------------------------------------------------------------
+# 1. Load all the data the route model needs
+# ---------------------------------------------------------------------------
+def load_problem(data_dir="../dataset"):
+    """Read every input file once and return them in one dictionary."""
+    points = pd.read_csv(f"{data_dir}/collection_points.csv").sort_values("id")
+    elev = pd.read_csv(f"{data_dir}/point_elevations.csv").sort_values("id")
+    params = pd.read_csv(f"{data_dir}/model_parameters.csv")
+    P = dict(zip(params["parameter"], params["value"]))   # name -> value (text)
+
+    # Road distance (m) and driving time (s) between every pair of places.
+    # Row = from, column = to. Index 0 = factory, 1..10 = collection points.
+    dist_m = pd.read_csv(f"{data_dir}/distance_matrix_m.csv", index_col=0).values
+    time_s = pd.read_csv(f"{data_dir}/duration_matrix_s.csv", index_col=0).values
+
+    def hhmm_to_min(text):
+        """'14:00' -> 840 minutes after midnight."""
+        h, m = text.split(":")
+        return int(h) * 60 + int(m)
+
+    return {
+        "names": dict(zip(points["id"], points["name"])),
+        "importance": dict(zip(points["id"], points["importance_value_1to10"].fillna(0))),
+        "elevation": dict(zip(elev["id"], elev["elevation_api_m"])),
+        "dist_km": dist_m / 1000.0,
+        "time_min": time_s / 60.0,
+        # lorry and crates
+        "lorry_empty": float(P["lorry_empty_weight"]),
+        "lorry_max": float(P["lorry_max_gross_weight"]),
+        "crate_leaf": float(P["crate_max_leaf"]),
+        "crate_weight": float(P["crate_empty_weight"]),
+        # time rules
+        "start_min": hhmm_to_min(P["lorry_start_time"]),
+        "deadline_min": hhmm_to_min(P["delivery_deadline"]),
+        "block_min": float(P["time_block"]),                       # 30-minute blocks
+        "load_min": float(P["loading_time_per_stop"]),
+        "unload_min": float(P["unloading_time_at_factory"]),
+        # fuel
+        "diesel_price": float(P["diesel_price"]),
+        "fuel_empty": float(P["fuel_use_empty"]),                  # L per km
+        "fuel_per_tonne": float(P["fuel_extra_per_tonne"]),        # L per km per 1000 kg
+        "fuel_per_100m": float(P["fuel_extra_per_100m_climb"]),    # L per 100 m uphill
+        # driver
+        "wage_hour": float(P["driver_hourly_rate"]),
+        "normal_hours": float(P["normal_hours_per_day"]),
+        "ot_multiplier": float(P["overtime_multiplier"]),
+        "max_ot_hours_day": float(P["max_overtime_per_week"]) / 6,  # 12 h/week over 6 days = 2 h/day
+        # money value of leaf (only used to report the loss in rupees)
+        "quality_loss_per_block": float(P["quality_loss_per_block"]) / 100,
+        "leaf_value_per_kg": float(P["made_tea_price"]) / float(P["green_leaf_per_kg_made_tea"]),
+    }
+
+
+# ---------------------------------------------------------------------------
+# 2. Small helper rules
+# ---------------------------------------------------------------------------
+def crates_weight(leaf_kg, prob):
+    """Weight of the crates needed for this much leaf (every 20 kg -> 1 crate)."""
+    return math.ceil(leaf_kg / prob["crate_leaf"]) * prob["crate_weight"]
+
+
+def max_leaf_per_trip(prob):
+    """Largest leaf load that keeps lorry + crates + leaf under the maximum gross weight."""
+    leaf = 0
+    while prob["lorry_empty"] + (leaf + 1) + crates_weight(leaf + 1, prob) <= prob["lorry_max"]:
+        leaf += 1
+    return leaf
+
+
+def leg_fuel_litres(a, b, carried_kg, prob):
+    """Fuel for driving from place a to place b while carrying `carried_kg` (leaf + crates).
+    = distance x (empty use + extra per tonne carried) + extra for climbing uphill."""
+    km = prob["dist_km"][a][b]
+    climb_m = max(prob["elevation"][b] - prob["elevation"][a], 0)   # only uphill costs extra
+    per_km = prob["fuel_empty"] + prob["fuel_per_tonne"] * (carried_kg / 1000)
+    return km * per_km + (climb_m / 100) * prob["fuel_per_100m"]
+
+
+def driver_salary(hours, prob):
+    """Hourly pay; hours above the normal day are paid at the overtime rate (1.5x)."""
+    normal = min(hours, prob["normal_hours"])
+    overtime = max(hours - prob["normal_hours"], 0)
+    return prob["wage_hour"] * (normal + prob["ot_multiplier"] * overtime)
+
+
+# ---------------------------------------------------------------------------
+# 3. Walk one route and calculate everything
+# ---------------------------------------------------------------------------
+def simulate_route(route, leaf, prob, keep_log=False):
+    """
+    Drive the lorry along `route` for one day.
+
+    route : list of point ids (a permutation of 1..10)  -> the chromosome
+    leaf  : dict {point_id: kg of leaf waiting there today}
+    prob  : the dictionary from load_problem()
+
+    Returns a dictionary with the 4 objectives, the constraint checks and
+    (optionally) a step-by-step log of the day.
+    """
+    cap = max_leaf_per_trip(prob)
+    here = 0                       # start at the factory
+    clock = prob["start_min"]      # minutes after midnight
+    on_board = []                  # leaf currently in the lorry: (point_id, kg, pickup_time)
+    load = 0.0                     # kg of leaf in the lorry
+    km = litres = 0.0
+    freshness = 0.0                # objective 1: weighted kg x 30-min blocks
+    freshness_plain = 0.0          # kg x blocks without importance (for the rupee estimate)
+    trips = 1
+    log = []
+
+    def drive(to):
+        """Drive from `here` to `to`, adding distance, time and fuel."""
+        nonlocal here, clock, km, litres
+        carried = load + crates_weight(load, prob)
+        litres += leg_fuel_litres(here, to, carried, prob)
+        km += prob["dist_km"][here][to]
+        clock += prob["time_min"][here][to]
+        here = to
+
+    def unload_at_factory():
+        """At the factory: every kg on board stops 'waiting' -> count its 30-min blocks."""
+        nonlocal clock, load, on_board, freshness, freshness_plain
+        for pid, kg, picked in on_board:
+            wait = clock - picked                                  # minutes in the lorry
+            blocks = math.ceil(wait / prob["block_min"])           # count started 30-min blocks
+            freshness += kg * blocks * prob["importance"][pid]
+            freshness_plain += kg * blocks
+            if keep_log:
+                log.append({"event": "delivered", "place": prob["names"][pid], "kg": kg,
+                            "wait_min": round(wait), "blocks": blocks})
+        clock += prob["unload_min"]
+        on_board, load = [], 0.0
+
+    for stop in route:
+        kg = float(leaf[stop])
+        # Weight constraint: if this stop's leaf will not fit, go back and unload first
+        if load + kg > cap:
+            drive(0)
+            if keep_log:
+                log.append({"event": "return to factory (lorry full)", "place": prob["names"][0],
+                            "time": clock, "load_kg": load})
+            unload_at_factory()
+            trips += 1
+        drive(stop)
+        clock += prob["load_min"]                  # time to load the crates
+        on_board.append((stop, kg, clock))         # leaf starts waiting once it is on the lorry
+        load += kg
+        if keep_log:
+            log.append({"event": "pick up", "place": prob["names"][stop], "kg": kg,
+                        "time": clock, "load_kg": load})
+
+    drive(0)                                       # final return to the factory
+    arrival = clock
+    if keep_log:
+        log.append({"event": "final arrival", "place": prob["names"][0], "time": clock, "load_kg": load})
+    unload_at_factory()
+
+    hours = (clock - prob["start_min"]) / 60       # whole working day incl. last unloading
+    result = {
+        # --- the 4 objectives (all minimised) ---
+        "freshness_loss": freshness,
+        "distance_km": km,
+        "fuel_cost_rs": litres * prob["diesel_price"],
+        "salary_rs": driver_salary(hours, prob),
+        # --- constraint checks (0 = OK, >0 = how badly broken) ---
+        "late_min": max(arrival - prob["deadline_min"], 0),
+        "overtime_excess_h": max(hours - prob["normal_hours"] - prob["max_ot_hours_day"], 0),
+        # --- extra information for the report ---
+        "trips": trips,
+        "fuel_litres": litres,
+        "hours": hours,
+        "arrival_min": arrival,
+        "freshness_loss_rs": freshness_plain * prob["quality_loss_per_block"] * prob["leaf_value_per_kg"],
+    }
+    if keep_log:
+        result["log"] = log
+    return result
+
+
+# ---------------------------------------------------------------------------
+# 4. Objective 4: late risk (uses the random days from notebook 03)
+# ---------------------------------------------------------------------------
+def load_days(scenario, data_dir="../dataset"):
+    """The simulated random days of one scenario, as a list of {point_id: kg} dictionaries."""
+    days = pd.read_csv(f"{data_dir}/leaf_days.csv")
+    days = days[days["scenario"] == scenario]
+    return [dict(zip(d["point_id"], d["leaf_kg"])) for _, d in days.groupby("day")]
+
+
+def late_risk(route, days, prob):
+    """% of the random days on which this route gets back to the factory after the deadline.
+    A short route can still be risky: on heavy-leaf days it needs a return trip and runs late."""
+    late_days = sum(1 for leaf in days if simulate_route(route, leaf, prob)["late_min"] > 0)
+    return 100.0 * late_days / len(days)
+
+
+# ---------------------------------------------------------------------------
+# 5. What the GA minimises
+# ---------------------------------------------------------------------------
+def objectives(route, leaf, days, prob):
+    """The 4 objective values (all minimised) for one route = the GA's fitness.
+    1 freshness loss, 2 distance (km), 3 fuel cost (Rs), 4 late risk (% of random days late).
+    Driver salary is NOT an objective any more (it moved together with distance, r = 0.997),
+    but it is still calculated by simulate_route() and reported in the results."""
+    r = simulate_route(route, leaf, prob)
+    return [r["freshness_loss"], r["distance_km"], r["fuel_cost_rs"], late_risk(route, days, prob)]
+
+
+def clock_text(minutes):
+    """840 -> '14:00'"""
+    minutes = int(round(minutes))
+    return f"{minutes // 60:02d}:{minutes % 60:02d}"
