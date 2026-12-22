@@ -27,8 +27,9 @@ Road distances, times, elevations ─────► NSGA-II GA ──► Pareto
 | `04_distances.ipynb` | Road distances / times (OpenRouteService) and elevations (Open-Meteo) – needs internet + API key | `distance_matrix_m.csv`, `duration_matrix_s.csv`, `point_elevations.csv` |
 | `05_objectives.ipynb` | Explains and tests the route model and the 4 objectives | – |
 | `06_ga.ipynb` | NSGA-II search, Pareto front, chosen routes, convergence, map | `pareto_<scenario>.csv`, `chosen_routes_<scenario>.csv` |
+| `07_evaluation.ipynb` | Brute force (all 3.6M routes), 10 GA runs (MBF, Success Rate), GA vs random search + t-test, grid-search tuning, robustness on 30 random days | `evaluation_summary.csv` |
 
-The route model (shared by notebooks 05–06) is in **`src/tea_route.py`**.
+The route model (shared by notebooks 05–07) is in **`src/tea_route.py`** – a simple one-route version (`simulate_route`) and a fast batch version with the same rules (`evaluate_batch`).
 
 ## Setup
 

@@ -237,3 +237,121 @@ def clock_text(minutes):
     """840 -> '14:00'"""
     minutes = int(round(minutes))
     return f"{minutes // 60:02d}:{minutes % 60:02d}"
+
+
+# ---------------------------------------------------------------------------
+# 6. FAST "batch" version of the same rules (used in 07_evaluation)
+# ---------------------------------------------------------------------------
+# simulate_route() drives ONE route at a time - easy to read, but too slow to check
+# all 3.6 million routes (brute force) or to repeat the GA many times.
+# evaluate_batch() follows exactly the same rules, but drives MANY routes at once
+# using numpy arrays (one row = one route). The result is checked against
+# simulate_route() in 07_evaluation, so both versions give the same numbers.
+
+def evaluate_batch(routes, leaf_rows, prob):
+    """
+    routes    : array (N, 10) of point ids, one route per row
+    leaf_rows : array (N, 11) - kg of leaf at each place (column = point id, column 0 = factory) for each row
+    Returns a dictionary of arrays (length N): freshness, distance_km, fuel_cost_rs, late_min,
+    overtime_excess_h, salary_rs, trips, arrival_min.
+    """
+    routes = np.asarray(routes, dtype=int)
+    leaf_rows = np.asarray(leaf_rows, dtype=float)
+    N, n_stops = routes.shape
+    rows = np.arange(N)
+    D, T = prob["dist_km"], prob["time_min"]
+    elev = np.array([prob["elevation"][i] for i in range(D.shape[0])])
+    imp = np.array([prob["importance"][i] for i in range(D.shape[0])])
+    cap = max_leaf_per_trip(prob)
+
+    here = np.zeros(N, dtype=int)                 # every lorry starts at the factory (0)
+    clock = np.full(N, float(prob["start_min"]))
+    load = np.zeros(N)
+    km = np.zeros(N)
+    litres = np.zeros(N)
+    trips = np.ones(N, dtype=int)
+    pickup = np.zeros((N, n_stops))               # time each stop's leaf was loaded
+    deliver = np.zeros((N, n_stops))              # time that leaf reached the factory
+    on_board = np.zeros((N, n_stops), dtype=bool)
+
+    def drive(mask, to):
+        """Drive the lorries in `mask` from `here` to `to` (array of place ids)."""
+        a, b = here[mask], to
+        carried = load[mask] + np.ceil(load[mask] / prob["crate_leaf"]) * prob["crate_weight"]
+        climb = np.maximum(elev[b] - elev[a], 0)
+        per_km = prob["fuel_empty"] + prob["fuel_per_tonne"] * carried / 1000
+        litres[mask] += D[a, b] * per_km + climb / 100 * prob["fuel_per_100m"]
+        km[mask] += D[a, b]
+        clock[mask] += T[a, b]
+        here[mask] = b
+
+    def unload(mask):
+        """Lorries in `mask` are at the factory: mark their leaf as delivered and unload."""
+        idx = np.where(mask)[0]
+        for k in range(n_stops):
+            hit = idx[on_board[idx, k]]
+            deliver[hit, k] = clock[hit]
+            on_board[hit, k] = False
+        clock[mask] += prob["unload_min"]
+        load[mask] = 0
+
+    for k in range(n_stops):
+        stop = routes[:, k]
+        kg = leaf_rows[rows, stop]
+        full = load + kg > cap                     # weight constraint -> return first
+        if full.any():
+            drive(full, np.zeros(full.sum(), dtype=int))
+            unload(full)
+            trips[full] += 1
+        allm = np.ones(N, dtype=bool)
+        drive(allm, stop)
+        clock += prob["load_min"]
+        pickup[:, k] = clock
+        on_board[:, k] = True
+        load += kg
+
+    allm = np.ones(N, dtype=bool)
+    drive(allm, np.zeros(N, dtype=int))            # final return
+    arrival = clock.copy()
+    unload(allm)
+
+    # Freshness: lorry blocks + 0.5 x roadside blocks, weighted by importance
+    kg_all = leaf_rows[rows[:, None], routes]
+    lorry_blocks = np.ceil((deliver - pickup) / prob["block_min"])
+    point_wait = np.maximum(pickup - prob["load_min"] - prob["ready_min"], 0)
+    point_blocks = np.ceil(point_wait / prob["block_min"])
+    blocks = lorry_blocks + prob["point_wait_weight"] * point_blocks
+    freshness = (kg_all * blocks * imp[routes]).sum(axis=1)
+
+    hours = (clock - prob["start_min"]) / 60
+    normal = np.minimum(hours, prob["normal_hours"])
+    overtime = np.maximum(hours - prob["normal_hours"], 0)
+    return {
+        "freshness": freshness,
+        "distance_km": km,
+        "fuel_cost_rs": litres * prob["diesel_price"],
+        "late_min": np.maximum(arrival - prob["deadline_min"], 0),
+        "overtime_excess_h": np.maximum(hours - prob["normal_hours"] - prob["max_ot_hours_day"], 0),
+        "salary_rs": prob["wage_hour"] * (normal + prob["ot_multiplier"] * overtime),
+        "trips": trips,
+        "arrival_min": arrival,
+    }
+
+
+def leaf_row(leaf_dict, n_places=11):
+    """{point_id: kg} -> array of length 11 (index = point id, factory = 0 kg)."""
+    row = np.zeros(n_places)
+    for pid, kg in leaf_dict.items():
+        row[int(pid)] = kg
+    return row
+
+
+def late_risk_batch(routes, days, prob):
+    """Late risk (% of random days late) for many routes at once."""
+    routes = np.asarray(routes, dtype=int)
+    N, n_days = len(routes), len(days)
+    day_rows = np.array([leaf_row(d) for d in days])               # (n_days, 11)
+    rep_routes = np.repeat(routes, n_days, axis=0)                 # each route once per day
+    rep_leaf = np.tile(day_rows, (N, 1))
+    late = evaluate_batch(rep_routes, rep_leaf, prob)["late_min"].reshape(N, n_days)
+    return (late > 0).mean(axis=1) * 100

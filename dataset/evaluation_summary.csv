@@ -1,0 +1,12 @@
+Measure,Value
+Possible routes,"3,628,800"
+Feasible routes (high-leaf day),"117,558"
+True Pareto-optimal routes,97
+GA evaluations per run,"12,000 (0.33% of all routes)"
+GA mean hypervolume ratio (10 runs),0.976 ± 0.034
+GA Success Rate (hv ≥ 0.99),60%
+Random search hypervolume ratio (same budget),0.230 ± 0.096
+GA vs random t-test p-value,8.2e-11
+"Best grid setting (pop, swap)","120, 0.1"
+Final setting: mean hypervolume ratio (10 runs),0.992 ± 0.010
+Final setting: Success Rate,60%
