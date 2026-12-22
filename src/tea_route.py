@@ -2,12 +2,27 @@
 tea_route.py - the "route model" for the tea leaf collection problem.
 
 Everything the GA needs to score one route lives here, so every notebook
-(05_objectives, 06_ga, 07_results) uses exactly the same rules.
+(05_objectives, 06_ga, 07_evaluation) uses exactly the same rules.
 
 A route (= one chromosome) is the visiting order of the 10 collection points,
 e.g. [10, 1, 3, 5, 6, 4, 2, 7, 8, 9]. The lorry always starts and ends at the
 factory (id 0). If the next stop's leaf will not fit, the lorry first goes back
 to the factory to unload, then continues (weight constraint).
+
+HOW TO EXPLAIN THIS FILE (viva)
+  1. load_problem()   -> reads all inputs (distances, times, heights, prices, rules) once.
+  2. simulate_route() -> "drives" one route on the computer, stop by stop, and returns
+                         the objective values + constraint checks. This IS the fitness function.
+  3. late_risk()      -> drives the same route on 30 random days (ML uncertainty) and counts
+                         how often it is late -> objective 4.
+  4. objectives()     -> the 4 numbers the GA minimises.
+  5. evaluate_batch() -> the same rules as simulate_route(), but for thousands of routes at once
+                         (numpy). Only used to make brute force and repeated runs fast.
+
+Why the weight constraint is handled INSIDE the route model (not as a GA penalty):
+  the lorry simply returns to the factory when the next load will not fit, so every
+  chromosome is decoded into a route that never overloads the lorry. The GA can never
+  produce an overweight lorry, so no penalty is needed. (This is called a "decoder".)
 """
 
 import math
@@ -19,7 +34,9 @@ import pandas as pd
 # 1. Load all the data the route model needs
 # ---------------------------------------------------------------------------
 def load_problem(data_dir="../dataset"):
-    """Read every input file once and return them in one dictionary."""
+    """Read every input file once and return them in one dictionary.
+    Reading once and passing the dictionary around keeps the GA fast
+    (the files are not re-read for every one of the thousands of routes)."""
     points = pd.read_csv(f"{data_dir}/collection_points.csv").sort_values("id")
     elev = pd.read_csv(f"{data_dir}/point_elevations.csv").sort_values("id")
     params = pd.read_csv(f"{data_dir}/model_parameters.csv")
@@ -121,14 +138,16 @@ def simulate_route(route, leaf, prob, keep_log=False):
     clock = prob["start_min"]      # minutes after midnight
     on_board = []                  # leaf currently in the lorry: (point_id, kg, pickup_time)
     load = 0.0                     # kg of leaf in the lorry
-    km = litres = 0.0
+    km = litres = 0.0              # running totals for objectives 2 and 3
     freshness = 0.0                # objective 1: weighted kg x 30-min blocks
     freshness_plain = 0.0          # kg x blocks without importance (for the rupee estimate)
     trips = 1
     log = []
 
     def drive(to):
-        """Drive from `here` to `to`, adding distance, time and fuel."""
+        """Drive from `here` to `to`, adding distance, time and fuel.
+        (`nonlocal` lets this small inner function update the running totals
+        of simulate_route - like sharing the lorry's trip meter.)"""
         nonlocal here, clock, km, litres
         carried = load + crates_weight(load, prob)
         litres += leg_fuel_litres(here, to, carried, prob)
@@ -146,7 +165,7 @@ def simulate_route(route, leaf, prob, keep_log=False):
         for pid, kg, picked in on_board:
             lorry_wait = clock - picked                                   # minutes in the lorry
             point_wait = max(picked - prob["load_min"] - prob["ready_min"], 0)   # minutes at the roadside
-            lorry_blocks = math.ceil(lorry_wait / prob["block_min"])      # started 30-min blocks
+            lorry_blocks = math.ceil(lorry_wait / prob["block_min"])      # started 30-min blocks (31 min -> 2 blocks)
             point_blocks = math.ceil(point_wait / prob["block_min"])
             blocks = lorry_blocks + prob["point_wait_weight"] * point_blocks
             freshness += kg * blocks * prob["importance"][pid]
@@ -158,6 +177,7 @@ def simulate_route(route, leaf, prob, keep_log=False):
         clock += prob["unload_min"]
         on_board, load = [], 0.0
 
+    # Visit the stops in the order the chromosome says
     for stop in route:
         kg = float(leaf[stop])
         # Weight constraint: if this stop's leaf will not fit, go back and unload first
@@ -184,11 +204,11 @@ def simulate_route(route, leaf, prob, keep_log=False):
 
     hours = (clock - prob["start_min"]) / 60       # whole working day incl. last unloading
     result = {
-        # --- the 4 objectives (all minimised) ---
-        "freshness_loss": freshness,
-        "distance_km": km,
-        "fuel_cost_rs": litres * prob["diesel_price"],
-        "salary_rs": driver_salary(hours, prob),
+        # --- objective values for this one day (objective 4, late risk, needs 30 days -> late_risk()) ---
+        "freshness_loss": freshness,                       # objective 1
+        "distance_km": km,                                 # objective 2
+        "fuel_cost_rs": litres * prob["diesel_price"],     # objective 3
+        "salary_rs": driver_salary(hours, prob),           # reported only (moves with distance, r = 0.997)
         # --- constraint checks (0 = OK, >0 = how badly broken) ---
         "late_min": max(arrival - prob["deadline_min"], 0),
         "overtime_excess_h": max(hours - prob["normal_hours"] - prob["max_ot_hours_day"], 0),

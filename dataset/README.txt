@@ -60,11 +60,17 @@ notebooks and can be re-created by running them in order.
 8) leaf_per_point.csv   [MADE BY 03_simulation]
      Expected leaf (kg) at each collection point in each scenario.
    leaf_days.csv   [MADE BY 03_simulation]
-     90 random days (3 scenarios x 30 days): scenario, day, point_id, leaf_kg.
+     90 random days (3 scenarios x 30 days, seed 42): scenario, day, point_id, leaf_kg.
+     Used INSIDE the GA for the late-risk objective.
+   leaf_days_test.csv   [MADE BY 03_simulation]
+     300 different random days (3 scenarios x 100 days, seed 2026), same columns.
+     Used only to test the final routes (notebook 07) - days the GA never saw.
 
 9) pareto_<scenario>.csv, chosen_routes_<scenario>.csv   [MADE BY 06_ga]
      The Pareto-front routes found by NSGA-II and the routes picked from it
      (freshest, shortest, cheapest fuel, balanced) compared with the nearest-neighbour rule.
+   evaluation_summary.csv   [MADE BY 07_evaluation]
+     Brute-force, multiple-run, random-search, t-test and tuning results for the report.
 
 Note on "normal" leaf: the normal_leaf_kg_per_day values are read as a normal day for the planning
 month (January); the ML ratio says how much above/below that normal the planned month will be.

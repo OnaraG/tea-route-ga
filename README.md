@@ -41,6 +41,10 @@ pip install -r requirements.txt
 
 Notebook 04 only: create a file `.env` in the repo folder containing `ORS_API_KEY=your_key` (free key from openrouteservice.org). `.env` is in `.gitignore`, so the key never goes to GitHub. All other notebooks run offline from the CSV files in `dataset/`.
 
+## Other folders
+
+- `docs/` – the approved project proposal and route map (early version; the final design is in the notebooks).
+
 ## Data sources
 
 See `dataset/README.txt` for every file, its columns and its source.
