@@ -50,6 +50,8 @@ def load_problem(data_dir="../dataset"):
         "start_min": hhmm_to_min(P["lorry_start_time"]),
         "deadline_min": hhmm_to_min(P["delivery_deadline"]),
         "block_min": float(P["time_block"]),                       # 30-minute blocks
+        "ready_min": hhmm_to_min(P["leaf_ready_time"]),            # leaf ready at the points
+        "point_wait_weight": float(P["point_wait_weight"]),        # roadside waiting counts 0.5
         "load_min": float(P["loading_time_per_stop"]),
         "unload_min": float(P["unloading_time_at_factory"]),
         # fuel
@@ -135,16 +137,24 @@ def simulate_route(route, leaf, prob, keep_log=False):
         here = to
 
     def unload_at_factory():
-        """At the factory: every kg on board stops 'waiting' -> count its 30-min blocks."""
+        """At the factory: count how long every load on board has been waiting, in 30-min blocks.
+        Two kinds of waiting:
+          - at the collection point: from 'leaf ready' (14:00) until the lorry loads it -> counts 0.5
+          - in the lorry: from loading until it reaches the factory                    -> counts 1.0
+        Freshness loss += kg x (lorry blocks + 0.5 x point blocks) x importance value."""
         nonlocal clock, load, on_board, freshness, freshness_plain
         for pid, kg, picked in on_board:
-            wait = clock - picked                                  # minutes in the lorry
-            blocks = math.ceil(wait / prob["block_min"])           # count started 30-min blocks
+            lorry_wait = clock - picked                                   # minutes in the lorry
+            point_wait = max(picked - prob["load_min"] - prob["ready_min"], 0)   # minutes at the roadside
+            lorry_blocks = math.ceil(lorry_wait / prob["block_min"])      # started 30-min blocks
+            point_blocks = math.ceil(point_wait / prob["block_min"])
+            blocks = lorry_blocks + prob["point_wait_weight"] * point_blocks
             freshness += kg * blocks * prob["importance"][pid]
             freshness_plain += kg * blocks
             if keep_log:
                 log.append({"event": "delivered", "place": prob["names"][pid], "kg": kg,
-                            "wait_min": round(wait), "blocks": blocks})
+                            "point_wait_min": round(point_wait), "lorry_wait_min": round(lorry_wait),
+                            "blocks": blocks})
         clock += prob["unload_min"]
         on_board, load = [], 0.0
 

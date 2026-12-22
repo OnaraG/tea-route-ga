@@ -23,3 +23,5 @@ green_leaf_per_kg_made_tea,4.5,kg green leaf per kg made tea,ASSUMED,Typical ind
 quality_score_rule,"elevation >=1600 m: 5 | 1400-1599: 4 | 1200-1399: 3 | below 1200: 2",score 1-5,ASSUMED rule based on real fact,High-grown (higher elevation) tea is generally valued higher - higher leaf = more valuable leaf to protect
 urgency_score_rule,"smallholder point: 4 | estate: 2 | +1 if elevation below 1250 m",score 1-5,ASSUMED,Smallholder points usually have no leaf shed so leaf waits in sacks; lower places are warmer so leaf heats faster
 importance_value,quality_score + urgency_score,value 1-10,ASSUMED,Weight given to each collection point in the freshness-loss objective
+leaf_ready_time,14:00,clock time,ASSUMED,Leaf is plucked in the morning and weighed/ready at the collection points by the time the lorry leaves
+point_wait_weight,0.5,x (per 30-min block),ASSUMED,Waiting at the collection point harms leaf half as much as waiting in the lorry (leaf spread out / shaded vs packed and heating in the lorry); tested 0 to 1
