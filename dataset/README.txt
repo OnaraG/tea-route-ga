@@ -71,6 +71,10 @@ notebooks and can be re-created by running them in order.
      (freshest, shortest, cheapest fuel, balanced) compared with the nearest-neighbour rule.
    evaluation_summary.csv   [MADE BY 07_evaluation]
      Brute-force, multiple-run, random-search, t-test and tuning results for the report.
+   eval_ga_runs.csv, eval_final_runs.csv, eval_random_runs.csv, eval_grid.csv, eval_robustness.csv,
+   true_pareto_front.csv   [MADE BY 07_evaluation]   -> detailed tables used by the dashboard
+   ml_walkforward.csv, ml_comparison.csv, ml_runs.csv   [MADE BY 02_ml_model]
+     Walk-forward predictions, model comparison and 10-run t-test results (used by the dashboard).
 
 Note on "normal" leaf: the normal_leaf_kg_per_day values are read as a normal day for the planning
 month (January); the ML ratio says how much above/below that normal the planned month will be.

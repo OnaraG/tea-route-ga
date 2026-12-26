@@ -31,6 +31,15 @@ Road distances, times, elevations ─────► NSGA-II GA ──► Pareto
 
 The route model (shared by notebooks 05–07) is in **`src/tea_route.py`** – a simple one-route version (`simulate_route`) and a fast batch version with the same rules (`evaluate_batch`).
 
+## Dashboard (for the demo)
+
+```bash
+source venv/bin/activate
+streamlit run app/dashboard.py
+```
+
+Opens in the browser (works offline). Pages: overview · ML forecast · **route planner (runs NSGA-II live in ~2 s)** · evaluation · data & assumptions. It reads the CSV files made by the notebooks, so run notebooks 01–07 first. Code: `app/dashboard.py` and `src/ga_runner.py`.
+
 ## Setup
 
 ```bash

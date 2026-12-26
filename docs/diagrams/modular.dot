@@ -1,0 +1,68 @@
+digraph G {
+  graph [rankdir=TB, bgcolor="white", pad="0.35", nodesep="0.5", ranksep="0.55", fontname="Helvetica", newrank=true];
+  node  [shape=plain, fontname="Helvetica"];
+  edge  [color="#4a5568", penwidth=1.7, arrowsize=0.85, fontname="Helvetica", fontsize=10, fontcolor="#2d3748"];
+
+  label=<<B>Modular diagram – modules, inputs and outputs</B><BR/><FONT POINT-SIZE="11">Tea leaf collection route optimisation, Haputale (ML + multi-objective GA)</FONT>>; labelloc=t; fontsize=18;
+
+  // ---------- inputs (external data) ----------
+  in_tea  [label=<<TABLE BORDER="1" CELLBORDER="0" CELLSPACING="0" CELLPADDING="5" BGCOLOR="#f7fafc" COLOR="#a0aec0" STYLE="rounded">
+            <TR><TD><B>Tea production</B></TD></TR>
+            <TR><TD><FONT POINT-SIZE="10">Forbes &amp; Walker reports<BR/>monthly high-grown kg, 2015–2023</FONT></TD></TR></TABLE>>];
+  in_wx   [label=<<TABLE BORDER="1" CELLBORDER="0" CELLSPACING="0" CELLPADDING="5" BGCOLOR="#f7fafc" COLOR="#a0aec0" STYLE="rounded">
+            <TR><TD><B>Weather</B></TD></TR>
+            <TR><TD><FONT POINT-SIZE="10">Open-Meteo daily rain &amp; temperature<BR/>Haputale · Nuwara Eliya · Talawakelle</FONT></TD></TR></TABLE>>];
+  in_road [label=<<TABLE BORDER="1" CELLBORDER="0" CELLSPACING="0" CELLPADDING="5" BGCOLOR="#f7fafc" COLOR="#a0aec0" STYLE="rounded">
+            <TR><TD><B>Places &amp; roads</B></TD></TR>
+            <TR><TD><FONT POINT-SIZE="10">factory + 10 points (Wikipedia)<BR/>ORS lorry road distances &amp; times<BR/>Open-Meteo elevations</FONT></TD></TR></TABLE>>];
+  in_par  [label=<<TABLE BORDER="1" CELLBORDER="0" CELLSPACING="0" CELLPADDING="5" BGCOLOR="#f7fafc" COLOR="#a0aec0" STYLE="rounded">
+            <TR><TD><B>Rules &amp; costs</B></TD></TR>
+            <TR><TD><FONT POINT-SIZE="10">lorry 2,500 kg, max 6,000 kg, 20 kg crates<BR/>diesel Rs 407/L, driver Rs 300/h, deadline 20:30<BR/>normal leaf &amp; importance value per point</FONT></TD></TR></TABLE>>];
+  {rank=same; in_tea; in_wx; in_road; in_par;}
+  in_tea -> in_wx -> in_road -> in_par [style=invis];
+
+  // ---------- modules ----------
+  m1 [label=<<TABLE BORDER="2" CELLBORDER="0" CELLSPACING="0" CELLPADDING="6" BGCOLOR="#edf2f7" COLOR="#4a5568" STYLE="rounded">
+       <TR><TD><B>M1 · Data preparation</B>  <FONT POINT-SIZE="9" COLOR="#4a5568">01_data, 04_distances</FONT></TD></TR>
+       <TR><TD ALIGN="LEFT"><FONT POINT-SIZE="10">• daily → monthly weather, average of 3 high-grown areas<BR ALIGN="LEFT"/>• join with tea production by year and month<BR ALIGN="LEFT"/>• 11 × 11 road distance and time tables, elevations<BR ALIGN="LEFT"/></FONT></TD></TR></TABLE>>];
+
+  m2 [label=<<TABLE BORDER="2" CELLBORDER="0" CELLSPACING="0" CELLPADDING="6" BGCOLOR="#e9f5ee" COLOR="#2f7d4f" STYLE="rounded">
+       <TR><TD><B>M2 · ML leaf forecasting</B>  <FONT POINT-SIZE="9" COLOR="#2f7d4f">02_ml_model</FONT></TD></TR>
+       <TR><TD ALIGN="LEFT"><FONT POINT-SIZE="10">• features: rain &amp; temperature anomalies, last month's ratio<BR ALIGN="LEFT"/>• Random Forest: "last month + weather correction"<BR ALIGN="LEFT"/>• walk-forward test 2019–2023 vs 2 baselines, 10 runs + t-test<BR ALIGN="LEFT"/>• out-of-sample errors → 10th / 50th / 90th percentile<BR ALIGN="LEFT"/></FONT></TD></TR></TABLE>>];
+
+  m3 [label=<<TABLE BORDER="2" CELLBORDER="0" CELLSPACING="0" CELLPADDING="6" BGCOLOR="#fdf6e3" COLOR="#b7791f" STYLE="rounded">
+       <TR><TD><B>M3 · Scenario simulation</B>  <FONT POINT-SIZE="9" COLOR="#b7791f">03_simulation</FONT></TD></TR>
+       <TR><TD ALIGN="LEFT"><FONT POINT-SIZE="10">• leaf at each point = normal kg × scenario ratio<BR ALIGN="LEFT"/>• Monte Carlo: day ratio ~ N(ratio, ML error) × point noise ±10%<BR ALIGN="LEFT"/>• lorry capacity from weight limit (3,180 kg of leaf)<BR ALIGN="LEFT"/></FONT></TD></TR></TABLE>>];
+
+  m4 [label=<<TABLE BORDER="2" CELLBORDER="0" CELLSPACING="0" CELLPADDING="6" BGCOLOR="#f3ebff" COLOR="#6b46c1" STYLE="rounded">
+       <TR><TD><B>M4 · Route model = fitness function</B>  <FONT POINT-SIZE="9" COLOR="#6b46c1">src/tea_route.py, 05_objectives</FONT></TD></TR>
+       <TR><TD ALIGN="LEFT"><FONT POINT-SIZE="10">• "drives" a chromosome stop by stop (time, load, fuel)<BR ALIGN="LEFT"/>• returns to the factory when the next load will not fit (decoder)<BR ALIGN="LEFT"/>• counts waiting time in 30-min blocks (lorry + ½ roadside)<BR ALIGN="LEFT"/>• late risk: same route on 30 random days<BR ALIGN="LEFT"/></FONT></TD></TR></TABLE>>];
+
+  m5 [label=<<TABLE BORDER="2" CELLBORDER="0" CELLSPACING="0" CELLPADDING="6" BGCOLOR="#ebf4ff" COLOR="#2b6cb0" STYLE="rounded">
+       <TR><TD><B>M5 · NSGA-II optimiser</B>  <FONT POINT-SIZE="9" COLOR="#2b6cb0">06_ga (pymoo)</FONT></TD></TR>
+       <TR><TD ALIGN="LEFT"><FONT POINT-SIZE="10">• chromosome: permutation of the 10 points<BR ALIGN="LEFT"/>• random permutations → order crossover → swap mutation (0.1)<BR ALIGN="LEFT"/>• non-dominated sorting + crowding distance, elitist survival<BR ALIGN="LEFT"/>• population 120 × 100 generations (12,000 evaluations)<BR ALIGN="LEFT"/></FONT></TD></TR></TABLE>>];
+
+  m6 [label=<<TABLE BORDER="2" CELLBORDER="0" CELLSPACING="0" CELLPADDING="6" BGCOLOR="#fff5f5" COLOR="#c53030" STYLE="rounded">
+       <TR><TD><B>M6 · Evaluation &amp; decision support</B>  <FONT POINT-SIZE="9" COLOR="#c53030">07_evaluation</FONT></TD></TR>
+       <TR><TD ALIGN="LEFT"><FONT POINT-SIZE="10">• brute force: all 3,628,800 routes → true Pareto front<BR ALIGN="LEFT"/>• 10 runs: hypervolume ratio, MBF, Success Rate<BR ALIGN="LEFT"/>• GA vs random search (same budget) + t-test, grid search tuning<BR ALIGN="LEFT"/>• robustness on 100 unseen test days<BR ALIGN="LEFT"/></FONT></TD></TR></TABLE>>];
+
+  out [label=<<TABLE BORDER="2" CELLBORDER="0" CELLSPACING="0" CELLPADDING="7" BGCOLOR="#2d3748" COLOR="#2d3748" STYLE="rounded">
+       <TR><TD><FONT COLOR="white"><B>Output for the factory manager</B></FONT></TD></TR>
+       <TR><TD><FONT COLOR="white" POINT-SIZE="10">Pareto front of routes: freshest · shortest · cheapest fuel · balanced<BR/>with visiting order, km, fuel cost, late risk, return time, map</FONT></TD></TR></TABLE>>];
+
+  // ---------- flows ----------
+  in_tea -> m1; in_wx -> m1; in_road -> m1;
+  m1 -> m2 [label="  monthly dataset (108 months)"];
+  m2 -> m3 [label="  3 leaf scenarios: ratio 0.82 / 1.03 / 1.23\l  + ML error (std 0.17)\l"];
+  in_par -> m3 [label="normal leaf,\nlorry & crate weights"];
+  m3 -> m4 [label="  leaf per point (planned day)\l  + 30 random days\l"];
+  m1 -> m4 [label="distance & time tables,\nelevations", style=dashed];
+  in_par -> m4 [label="costs, deadline,\nimportance", style=dashed];
+  m4 -> m5 [dir=both, penwidth=2.2, label=<<TABLE BORDER="0" CELLPADDING="1"><TR><TD><FONT POINT-SIZE="10">← chromosome, e.g. [5,8,9,7,6,4,3,1,2,10]</FONT></TD></TR><TR><TD><FONT POINT-SIZE="10">F = freshness, distance, fuel, late risk →</FONT></TD></TR><TR><TD><FONT POINT-SIZE="10">G = late minutes, overtime (≤ 0) →</FONT></TD></TR></TABLE>>];
+  m5 -> m6 [label="  Pareto front + chosen routes"];
+  m3 -> m6 [label="100 unseen\ntest days", style=dashed];
+  m6 -> m5 [label="tuned settings\n(pop 120, swap 0.1)", style=dashed, constraint=false, color="#c53030", fontcolor="#c53030"];
+  m6 -> out;
+
+  {rank=same; m4; m5;}
+}

@@ -1,0 +1,16 @@
+digraph G {
+  graph [rankdir=LR, bgcolor="white", pad="0.3", nodesep="0.35", ranksep="0.45", fontname="Helvetica"];
+  node  [shape=box, style="rounded,filled", fontname="Helvetica", fontsize=13, margin="0.18,0.12", penwidth=1.4];
+  edge  [color="#4a5568", penwidth=1.6, arrowsize=0.8, fontname="Helvetica", fontsize=10];
+
+  label=<<B>Holistic view – AI solution for tea leaf collection planning (Haputale)</B>>; labelloc=t; fontsize=17;
+
+  data   [label=<<B>Real-world data</B><BR/><FONT POINT-SIZE="10">tea production · weather<BR/>roads · heights · costs</FONT>>, fillcolor="#edf2f7", color="#718096"];
+  ml     [label=<<B>Machine learning</B><BR/><FONT POINT-SIZE="10">How much leaf next month?<BR/>(with uncertainty)</FONT>>, fillcolor="#e9f5ee", color="#2f7d4f"];
+  sim    [label=<<B>Future simulation</B><BR/><FONT POINT-SIZE="10">leaf at each point<BR/>planned day + random days</FONT>>, fillcolor="#fdf6e3", color="#b7791f"];
+  ga     [label=<<B>Evolutionary computing</B><BR/><FONT POINT-SIZE="10">NSGA-II searches<BR/>the visiting orders</FONT>>, fillcolor="#ebf4ff", color="#2b6cb0"];
+  out    [label=<<B>Decision support</B><BR/><FONT POINT-SIZE="10">best trade-off routes<BR/>for the factory manager</FONT>>, fillcolor="#fff5f5", color="#c53030"];
+
+  data -> ml -> sim -> ga -> out;
+  data -> ga [xlabel="distances, times, heights, rules", constraint=false, style=dashed];
+}

@@ -1,0 +1,5 @@
+[browser]
+gatherUsageStats = false   # works fully offline (no usage data sent)
+
+[theme]
+primaryColor = "#2f7d4f"
